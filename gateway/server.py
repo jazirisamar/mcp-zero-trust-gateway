@@ -17,6 +17,7 @@ from gateway.downstream import DownstreamError, call_downstream
 from gateway.schemas import SchemaError, validate_args
 from gateway.normalize import normalize
 from gateway.opa_client import OPAError, decide
+from gateway.hitl import ApprovalError, check_approval
 
 AUDIT_PATH = Path(os.environ.get("AUDIT_PATH", "audit/audit.jsonl"))
 
@@ -84,7 +85,10 @@ async def guarded(tool: str, server: str, downstream_tool: str, args: dict) -> s
     if not decision["allow"]:
         raise deny(decision["reason"])
     if decision["requires_approval"]:
-        raise deny("human approval required (not available yet)")
+            try:
+              check_approval(identity["sub"], tool, safe_args)
+            except ApprovalError as e:
+                raise deny(str(e)) from None
 
     audit(identity, tool, args, "allow", decision["reason"])
     try:
