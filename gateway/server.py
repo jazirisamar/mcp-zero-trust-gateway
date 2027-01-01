@@ -18,6 +18,7 @@ from gateway.schemas import SchemaError, validate_args
 from gateway.normalize import normalize
 from gateway.opa_client import OPAError, decide
 from gateway.hitl import ApprovalError, check_approval
+from gateway.audit import write_entry
 
 AUDIT_PATH = Path(os.environ.get("AUDIT_PATH", "audit/audit.jsonl"))
 
@@ -38,19 +39,7 @@ def authenticate() -> dict:
 
 
 def audit(identity: dict, tool: str, args: dict, decision: str, rule: str) -> None:
-    """TODO étape 5 : chaîne de hash. Pour l'instant : JSONL simple, NON infalsifiable."""
-    AUDIT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    entry = {
-        "ts": time.time(),
-        "identity": identity.get("sub"),
-        "tool": tool,
-        "args": args,
-        "decision": decision,
-        "rule": rule,
-    }
-    with AUDIT_PATH.open("a") as f:
-        f.write(json.dumps(entry, sort_keys=True) + "\n")
-
+    write_entry(AUDIT_PATH, identity.get("sub"), tool, args, decision, rule)
 
 # --- Pipeline commun ---------------------------------------------------------
 
