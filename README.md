@@ -1,40 +1,50 @@
 # MCP Zero-Trust Security Gateway
 
-Reverse-proxy MCP placé entre un assistant de code et des serveurs MCP aval (fichiers, Git, SQL, shell).
+Passerelle placée entre un assistant de code et des serveurs MCP (fichiers, Git, SQL, shell).
+Tout appel d'outil est vérifié, et refusé par défaut.
 
-> **État : étape 1 (passe-plat).** Le pipeline existe mais ses étapes de sécurité sont des stubs
-> qui laissent tout passer. Ne pas exposer cette version.
+## Pipeline
 
-## Pipeline cible
+1. Identité : JWT (`gateway/auth.py`)
+2. Validation : JSON Schema (`gateway/schemas.py`)
+3. Normalisation des chemins, du SQL et du shell (`gateway/normalize.py`)
+4. Décision : OPA / Rego (`policies/`)
+5. Approbation humaine à usage unique (`gateway/hitl.py`)
+6. Épinglage des outils aval (`gateway/pinning.py`)
+7. Journal chaîné par hash (`gateway/audit.py`)
 
-```
-Assistant -> Gateway FastMCP
-   1. JWT            (gateway/auth.py)       [stub]
-   2. JSON Schema    (gateway/schemas.py)    [stub]
-   3. Normalisation  (gateway/normalize.py)  [stub]
-   4. OPA / Rego     (policies/*.rego)       [stub]
-   5. HITL token     (gateway/hitl.py)       [stub]
-   6. Appel aval     (gateway/downstream.py) [fait]
-   7. Audit chaîné   (gateway/audit.py)      [JSONL simple, pas encore chaîné]
-```
+## Lancer les tests (Windows)
 
-## Démarrage
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
-pytest tests/unit            # plomberie client -> gateway -> aval
-python -m gateway.server     # transport stdio par défaut
+# Terminal 1
+opa run --server --addr=127.0.0.1:8181 policies
+# Terminal 2
+$env:OPA_BIN="chemin\vers\opa.exe"
+.\scripts\check.ps1
 ```
 
-Docker : `docker compose up --build` (OPA + gateway, transport streamable-http sur :8000).
+## Démonstration avec Docker
 
-## Serveurs aval de démo
+Créer un fichier `.env` contenant `GATEWAY_APPROVAL_SECRET=` suivi d'au moins 32 caractères.
 
-`downstream/*.py` sont **volontairement naïfs et dangereux** (le shell utilise `shell=True`,
-le SQL accepte plusieurs instructions, aucun chemin n'est restreint). C'est la gateway
-qui devra les protéger : ils servent de cibles pour les tests adversariaux.
+```powershell
+docker compose up -d --build
+docker compose exec gateway python scripts/demo.py
+# Second terminal, pendant la pause de la démo
+docker compose exec gateway python scripts/approve.py <request_id>
+```
 
-## Notes de version
+Résultat attendu : refusé, accepté après approbation, puis refusé.
 
-- `mcp==1.30.0` : la v2 du SDK renomme `FastMCP` en `MCPServer` ; le projet reste sur la 1.x.
+## Limites connues
+
+- Mode `stdio` seulement : pas d'authentification par client sur le réseau.
+- Effacer les dernières lignes du journal n'est détecté que si l'empreinte finale est conservée ailleurs.
+- Un argument malveillant qui respecte toutes les règles n'est pas bloqué.
+- Un fichier peut changer entre la vérification du chemin et son utilisation.
+- Les arguments (hors contenu de fichier) sont journalisés sans masquage.
+
+Les serveurs de `downstream/` sont volontairement non protégés : ils servent de cibles.

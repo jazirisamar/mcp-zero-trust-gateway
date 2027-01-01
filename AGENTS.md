@@ -1,29 +1,24 @@
-# AGENTS.md: contrat du harness
+# AGENTS.md : contrat du harness
 
 ## Rôle
-Le harness (agent de développement ou CI) construit et vérifie la **MCP Security Gateway**.
-Il ne modifie jamais les politiques Rego pour « faire passer » un test : un test adversarial
-qui échoue est un défaut de la gateway, pas du test.
+Construire et vérifier la gateway. Ne jamais affaiblir une politique ou un test
+pour le faire passer.
 
-## Outils autorisés
-- Lecture/écriture dans `gateway/`, `policies/`, `downstream/`, `tests/`, `scripts/`, `docs/`.
-- Exécution de `pytest`, `opa test`, `python scripts/verify_audit.py`.
-- Interdit : réseau sortant, modification de `workspace/` hors fixtures de test, désactivation d'une règle.
+## Autorisé
+- Modifier `gateway/`, `policies/`, `downstream/`, `tests/`, `scripts/`, `docs/`.
+- Exécuter `scripts/check.ps1`.
 
-## Portes de vérification (à passer avant toute livraison)
-1. `pytest tests/unit` : vert
-2. `opa test policies/ -v` : vert (cas autorisés ET refusés)
-3. `pytest tests/adversarial` : vert (toute attaque doit être bloquée)
-4. `python scripts/verify_audit.py audit/audit.jsonl` : chaîne intacte
+## Interdit
+- Lire ou écrire les secrets (`.env`).
+- Lancer `scripts/approve.py` ou `scripts/pin_tools.py` : réservés à un humain.
 
-## Boucle de correction bornée
-- Maximum **3 tentatives** par correction. Après 3 échecs : arrêt, rapport de l'échec, pas de contournement.
-- Chaque tentative relance **toutes** les portes, pas seulement le test qui échouait.
+## Porte de vérification
+`scripts/check.ps1` doit réussir avant toute livraison.
 
-## Invariants de sécurité (non négociables)
-- Politique par défaut : **deny**.
-- La décision ne dépend que de données vérifiables (identité, outil, arguments normalisés), jamais du texte du modèle.
-- L'audit est écrit **avant** la réponse, y compris pour les refus.
+## Correction
+3 tentatives au maximum, puis arrêt et compte rendu de l'échec.
 
-## Format des logs
-JSON Lines, un objet par ligne : `ts, identity, tool, args, decision, rule, prev_hash, hash`.
+## Invariants
+- Refus par défaut.
+- La décision ne dépend jamais du texte produit par le modèle.
+- Chaque décision est journalisée, refus compris.
