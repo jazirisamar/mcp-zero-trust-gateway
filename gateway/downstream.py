@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
+from gateway.pinning import ToolPinError, check_pin
 
 DOWNSTREAM_DIR = Path(__file__).resolve().parent.parent / "downstream"
 
@@ -36,15 +37,24 @@ async def call_downstream(server: str, tool: str, arguments: dict) -> str:
         args=[str(DOWNSTREAM_DIR / SERVERS[server])],
         env={**os.environ},
     )
+
+    changed = None
     try:
-        with anyio.fail_after(60):  # un aval bloqué ne doit pas bloquer la gateway
+        with anyio.fail_after(60):
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
-                    result = await session.call_tool(tool, arguments)
+                    try:
+                        check_pin(server, (await session.list_tools()).tools)
+                    except ToolPinError as e:
+                        changed = e
+                    else:
+                        result = await session.call_tool(tool, arguments)
     except TimeoutError:
         raise DownstreamError(f"downstream {server}/{tool} timed out")
-
+    if changed:
+        raise changed
+    
     text = "\n".join(
         block.text for block in result.content if getattr(block, "type", None) == "text"
     )

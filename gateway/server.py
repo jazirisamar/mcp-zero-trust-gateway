@@ -19,6 +19,7 @@ from gateway.normalize import normalize
 from gateway.opa_client import OPAError, decide
 from gateway.hitl import ApprovalError, check_approval
 from gateway.audit import write_entry
+from gateway.pinning import ToolPinError
 
 AUDIT_PATH = Path(os.environ.get("AUDIT_PATH", "audit/audit.jsonl"))
 
@@ -82,8 +83,8 @@ async def guarded(tool: str, server: str, downstream_tool: str, args: dict) -> s
     audit(identity, tool, args, "allow", decision["reason"])
     try:
         return await call_downstream(server, downstream_tool, safe_args)
-    except DownstreamError as e:
-        return f"downstream error: {e}"
+    except ToolPinError as e:
+        raise deny(str(e)) from None
 # --- Outils exposés à l'assistant -------------------------------------------
 
 @mcp.tool()
