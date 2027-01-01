@@ -5,3 +5,9 @@ __pycache__/
 audit/*.jsonl
 keys/
 workspace/project/*.db
+
+.env
+approvals/
+
+.env
+approvals/

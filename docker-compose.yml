@@ -1,6 +1,6 @@
 services:
   opa:
-    image: openpolicyagent/opa:latest-static
+    image: openpolicyagent/opa:1.23.3-static
     command: ["run", "--server", "--addr=0.0.0.0:8181", "/policies"]
     volumes:
       - ./policies:/policies:ro
@@ -11,16 +11,9 @@ services:
   gateway:
     build: .
     depends_on: [opa]
+    command: ["sleep", "infinity"]
     environment:
       OPA_URL: http://opa:8181
-      WORKSPACE_ROOT: /workspace/project
-      GATEWAY_TRANSPORT: streamable-http
-      GATEWAY_HOST: 0.0.0.0
-      GATEWAY_PORT: "8000"
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./workspace:/workspace
-      - ./audit:/app/audit
+      GATEWAY_APPROVAL_SECRET: ${GATEWAY_APPROVAL_SECRET:?secret manquant}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
